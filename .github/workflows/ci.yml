@@ -62,6 +62,12 @@ jobs:
           make bootstrap seed -j1
           make policy-test
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:8080/v1/sys/health
+      - name: Check Nginx API boundary
+        run: |
+          base=http://127.0.0.1:8080
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/v1/sys/init")" = 404
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: other.test' "$base/v1/sys/health")" = 404
+          curl -fsS -D - -o /dev/null "$base/v1/sys/health" | grep -qi '^X-Frame-Options: DENY'
       - name: Install Chromium
         working-directory: frontend
         run: |

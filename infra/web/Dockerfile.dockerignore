@@ -2,6 +2,7 @@
 .git
 .vault
 .vault-data
+frontend/.env*
 frontend/node_modules
 frontend/dist
 frontend/coverage
