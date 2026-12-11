@@ -1,0 +1,10 @@
+# Estado local do Vault: inclui token root, shares de unseal, logs e Raft.
+/.vault/
+/.vault-data/
+
+# Dependências e artefatos reproduzíveis do frontend.
+/frontend/node_modules/
+/frontend/dist/
+/frontend/coverage/
+/frontend/playwright-report/
+/frontend/test-results/

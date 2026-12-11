@@ -1,0 +1,10 @@
+# O contexto de build não precisa de shares, token root, Raft ou caches locais.
+.git
+.vault
+.vault-data
+frontend/.env*
+frontend/node_modules
+frontend/dist
+frontend/coverage
+frontend/playwright-report
+frontend/test-results

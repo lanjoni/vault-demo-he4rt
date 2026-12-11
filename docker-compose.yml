@@ -1,0 +1,37 @@
+services:
+  vault:
+    image: hashicorp/vault:2.2.2
+    command: ["server", "-config=/etc/vault-demo.hcl"]
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+      # Com disable_mlock, a imagem não precisa adicionar IPC_LOCK ao binário.
+      SKIP_SETCAP: "1"
+    ports:
+      # HTTP sem TLS e credenciais de laboratório: publique apenas no loopback.
+      - "127.0.0.1:8200:8200"
+    volumes:
+      - ./infra/vault/config/vault.hcl:/etc/vault-demo.hcl:ro
+      # O Raft guarda o estado criptografado mesmo após recriar o container.
+      - vault-data:/vault/file
+    healthcheck:
+      # Status só retorna 0 quando o Vault está inicializado e deslacrado.
+      test: ["CMD", "vault", "status"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/web/Dockerfile
+      args:
+        VITE_DOCS_BASE_URL: ${VITE_DOCS_BASE_URL:-https://github.com/lanjoni/vault-demo-he4rt/blob/main/docs/}
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      # Não espere o estado healthy: init e unseal acontecem depois do up.
+      vault:
+        condition: service_started
+
+volumes:
+  vault-data:
