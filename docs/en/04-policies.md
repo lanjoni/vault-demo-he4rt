@@ -18,15 +18,19 @@ Bootstrap creates an entity for each user and an alias with the same name, tied 
 
 ```hcl
 path "secret/data/users/{{identity.entity.name}}/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
+  capabilities = ["create", "read", "update", "delete"]
 }
 ```
 
-The same `user` policy authorizes Bob under `users/bob/` without granting access to `users/alice/`. It treats `secret/metadata/` separately, including permission to list the root of the personal folder.
+The same `user` policy authorizes Bob under `users/bob/` without granting access to `users/alice/`. It treats `secret/metadata/` separately, including permission to list the root of the personal folder and `PATCH` its own metadata. Only lab automation provisions names and aliases: bootstrap requires single-segment names and checks which entity owns the alias. Vault also rejects slashes in interpolated values (`deny_slash_in_templated_paths`).
 
 ## Test as Alice and viewer
 
-The last CLI command should fail. Use the disposable `acl-demo` key, not a real secret:
+In the UI, sign in as Alice, choose **Abrir por caminho** (open by path), and enter `users/bob/personal/gitlab`. This reads from `secret/data/` with the current token, without listing Bob's vault or granting extra access. Vault returns `403`, and the card shows the path and the `read` capability.
+
+![Vault denies Alice's request to open Bob's path](../assets/screenshots/403-open-by-path.png)
+
+In the terminal, the last CLI command should fail. Use the disposable `acl-demo` key, not a real secret:
 
 ```bash
 export VAULT_ADDR=http://127.0.0.1:8200
@@ -54,16 +58,16 @@ curl -sS -o /dev/null -w 'HTTP %{http_code}\n' -H "X-Vault-Token: $VAULT_TOKEN" 
 Expected output, trimmed from a lab run:
 
 ```text
-create, delete, list, read, update
+create, delete, read, update
 deny
 teste
 Code: 403. Errors:
     * permission denied
-["create","delete","list","read","update"]
+["create","delete","read","update"]
 HTTP 403
 ```
 
-Remove the test key and switch tokens. The `viewer` receives `readonly` and `default`: shared reads work, but writes are denied.
+Remove the test key and switch tokens. The `viewer` receives `readonly` and is read-only **in KV**: shared listing and reads work, but writes are denied. User and AppRole tokens also get the built-in `default` policy: it allows self lookup, renewal and revocation, private `cubbyhole/` access, lease operations, response wrapping, and checking the token's own capabilities. It grants no access to the `secret/` mount.
 
 ```bash
 vault kv metadata delete -mount=secret "$mine"
@@ -83,7 +87,7 @@ HTTP 403
 
 ## Inspect as admin
 
-The `admin` login manages the lab's KV and Transit paths and userpass users, and can inspect policies, mounts, and Identity. It isn't root and can't reconfigure mounts or change policies. Inspect the entity Alice's token referenced:
+The `admin` login has access to **all lab KV**, including personal paths. For Transit, it can read the configuration of `he4rt-demo`, rotate it, and encrypt, decrypt, and rewrap using that key; it cannot configure or export keys. It can inspect policies, mounts, and Identity, but cannot manage users (bootstrap uses root), change policies, or reconfigure mounts. Inspect the entity Alice's token referenced:
 
 ```bash
 VAULT_TOKEN=$(vault login -no-store -token-only -method=userpass username=admin password=admin-he4rt)
@@ -96,7 +100,7 @@ vault token revoke -self
 unset VAULT_TOKEN
 ```
 
-Selected output from the run:
+Selected output from the run (built-in policies `default`, `default-ceiling`, and `root` omitted):
 
 ```text
 {"name":"alice","aliases":[{"name":"alice","mount_type":"userpass"}]}
@@ -106,6 +110,8 @@ backend
 readonly
 user
 ```
+
+From the repo root, `make policy-test` checks these boundaries against the seeded Vault, including AppRole scope. For dev mode, run `VAULT_DEMO_ROOT_TOKEN=root make policy-test`.
 
 ## Why it matters
 

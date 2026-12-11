@@ -39,18 +39,16 @@ Título e tipo ficam no `custom_metadata` do caminho, não no conteúdo de cada 
    } satisfies SecretType;
    ```
 
-2. Em `frontend/src/secret-types/index.ts`, adicione `import { wifi } from "./wifi";` e acrescente `wifi` ao objeto `secretTypes`. Rode:
+2. Em `frontend/src/secret-types/index.ts`, adicione `import { wifi } from "./wifi";` e acrescente `wifi` ao objeto `secretTypes`. Rode as verificações a partir da raiz:
 
    ```sh
-   cd frontend
-   npm run format
-   npm run typecheck
-   npm test
-   npm run dev -- --host 127.0.0.1
+   npm --prefix frontend run format
+   npm --prefix frontend run typecheck
+   npm --prefix frontend test
    ```
 
-3. Entre como `alice` / `alice-he4rt` no laboratório. Em **Novo segredo**, selecione **Rede Wi-Fi**, título `Wi-Fi do laboratório` e caminho `lab/wifi-exemplo`. Use o SSID fictício `He4rt-Lab` e uma senha de demonstração com oito ou mais caracteres. Opcionalmente, rode o gerador no campo da senha. Revele **Notas** para digitar uma nota fictícia, como `Somente no laboratório`. Salve.
-4. Em **Como isso funciona**, procure `POST /v1/secret/data/users/alice/lab/wifi-exemplo` e depois `POST /v1/secret/metadata/users/alice/lab/wifi-exemplo`. Em um caminho novo, a primeira resposta indica versão `1`; a segunda retorna `204` sem corpo. Se só a segunda falhar, os dados já foram escritos e a interface indica o salvamento parcial. Reabra, confira os dados e ajuste o título e o tipo ao editar.
+3. Reuse o Vite já em execução no checkout ou pare-o com **Ctrl+C** e rode `make web-dev` na raiz. Abra a URL exibida pelo Vite. Entre como `alice` / `alice-he4rt` no laboratório. Em **Novo segredo**, selecione **Rede Wi-Fi**, título `Wi-Fi do laboratório` e caminho `lab/wifi-exemplo`. Use o SSID fictício `He4rt-Lab` e uma senha de demonstração com oito ou mais caracteres. Opcionalmente, rode o gerador no campo da senha. Revele **Notas** para digitar uma nota fictícia, como `Somente no laboratório`. Salve.
+4. Em **Como isso funciona**, procure `POST /v1/secret/data/users/alice/lab/wifi-exemplo` e depois `PATCH /v1/secret/metadata/users/alice/lab/wifi-exemplo`. Em um caminho novo, a primeira resposta indica versão `1`; a segunda retorna `204` sem corpo. Se só a segunda falhar, os dados já foram escritos e a interface indica o salvamento parcial. Use **Tentar apenas os metadados novamente** sem gravar outra versão.
 
 **Por que importa:** adicionar um modelo exige um módulo e uma entrada no registro, não um novo endpoint. O teste de schema em `frontend/src/secret-types/registry.test.ts` é o lugar para acrescentar exemplos válidos e inválidos do novo tipo.
 
@@ -62,10 +60,10 @@ Em outro terminal use um token da **Alice**. O `jq` imprime só nomes de campos,
 export VAULT_ADDR=http://127.0.0.1:8200
 export VAULT_TOKEN
 VAULT_TOKEN="$(vault login -method=userpass -token-only username=alice)"
-path=users/alice/lab/wifi-exemplo
-vault read -format=json "secret/data/$path" |
+secret_path=users/alice/lab/wifi-exemplo
+vault read -format=json "secret/data/$secret_path" |
   jq '{fields: (.data.data | keys), version: .data.metadata.version}'
-vault read -format=json "secret/metadata/$path" |
+vault read -format=json "secret/metadata/$secret_path" |
   jq '.data.custom_metadata'
 vault token revoke -self
 unset VAULT_TOKEN

@@ -12,7 +12,7 @@ A HashiCorp Vault lab for the [He4rt Developers](https://heartdevs.com/) communi
 | --- | --- |
 | ![Userpass login](docs/assets/screenshots/login.png) | ![Secret detail and the how-it-works panel](docs/assets/screenshots/secret-detail-panel.png) |
 
-Also see the [secret list](docs/assets/screenshots/secret-list.png), [version history](docs/assets/screenshots/version-history.png), [403](docs/assets/screenshots/403-policy.png), [Transit](docs/assets/screenshots/transit.png), and [password generator](docs/assets/screenshots/password-generator.png).
+Also see the [secret list](docs/assets/screenshots/secret-list.png), [version history](docs/assets/screenshots/version-history.png), [403 on write](docs/assets/screenshots/403-policy.png), [403 on open by path](docs/assets/screenshots/403-open-by-path.png), [Transit](docs/assets/screenshots/transit.png), and [password generator](docs/assets/screenshots/password-generator.png).
 
 ## Demo architecture
 
@@ -21,7 +21,7 @@ flowchart LR
     Browser[Browser: React] -->|same-origin /v1| Proxy[NGINX :8080 or Vite proxy :5173]
     Proxy -->|HTTP API| Vault[Vault :8200]
     Vault --> Raft[(Persistent Raft)]
-    Scripts[Scripts: init and unseal, bootstrap, seed] -->|Vault CLI| Vault
+    Scripts[Scripts: init and unseal, bootstrap, seed] -->|Vault CLI and HTTP| Vault
 ```
 
 The browser makes relative requests to `/v1`; it doesn't need open CORS. Vault validates the token and enforces its policies. The demo token lives in `sessionStorage` until logout or tab closure; that does **not** protect it from XSS. `make dev` uses in-memory storage instead of Raft.
@@ -30,7 +30,7 @@ The browser makes relative requests to `/v1`; it doesn't need open CORS. Vault v
 
 ### Docker Compose (recommended)
 
-From the repo root, with Docker + Compose v2, Bash, Make, and `jq`:
+From the repo root, with Docker + Compose v2, Bash, Make, `jq`, and `curl`:
 
 ```bash
 make demo
@@ -40,7 +40,7 @@ Open <http://127.0.0.1:8080>. This runs `make up`, `make init`, `make bootstrap`
 
 ### Native, without Docker
 
-Install `vault` 2.2.2, Node.js 24 LTS with npm, Bash, Make, and `jq`. From the repo root:
+Install `vault` 2.2.2, Node.js 24 LTS with npm, Bash, Make, `jq`, and `curl`. From the repo root:
 
 ```bash
 make native
@@ -52,7 +52,7 @@ Open the URL printed by Vite (usually <http://127.0.0.1:5173>). Raft data lives 
 
 ### Disposable shortcut (dev mode)
 
-With `vault` 2.2.2 or Docker and the local frontend prerequisites:
+With `vault` 2.2.2 or Docker, Bash, Make, `jq`, and Node.js 24 LTS with npm:
 
 ```bash
 make dev
@@ -64,6 +64,16 @@ Open the URL printed by Vite. Vault starts unsealed and the automation root toke
 
 Run only one mode at a time: all use port `8200`. Compose and native mode use separate storage; safely set aside the `.vault/init.json` associated with each data store before switching modes. See [running and unsealing](docs/en/02-running-and-unsealing.md) for details.
 
+### Guide links on a review branch
+
+The app points to `docs/` on `main` by default, as expected after merge. Before then, stop Vite with **Ctrl+C** and use the published branch URL instead of `main`. From the root:
+
+```bash
+VITE_DOCS_BASE_URL=https://github.com/lanjoni/vault-demo-he4rt/blob/feat/vault-demo/docs/ make web-dev
+```
+
+Replace `feat/vault-demo` with the branch you want to preview. With Compose, pass the same `VITE_DOCS_BASE_URL` when running `make demo` or `make web` to rebuild the image.
+
 ### Demo accounts
 
 | Username | Demo-only password | Policy | Access |
@@ -71,7 +81,7 @@ Run only one mode at a time: all use port `8200`. Compose and native mode use se
 | `alice` | `alice-he4rt` | `user` | Alice's secrets, shared reads, and Transit use |
 | `bob` | `bob-he4rt` | `user` | Same permissions, but scoped to Bob's personal vault |
 | `viewer` | `viewer-he4rt` | `readonly` | List and read shared secrets only; writes return `403` |
-| `admin` | `admin-he4rt` | `admin` | Manages demo KV and Transit; not root |
+| `admin` | `admin-he4rt` | `admin` | All KV and specific operations on `transit/he4rt-demo`; not root |
 
 All users also get the `default` policy. The initial TTL is 1 hour, with a maximum of 8 hours. `backend-demo` is an [AppRole for machines](docs/en/03-auth-methods-and-tokens.md#approle-machine-login), not a UI login account.
 
@@ -81,7 +91,7 @@ All users also get the `default` policy. The initial TTL is 1 hour, with a maxim
 | --- | --- | --- |
 | 0–6 min | With the demo already set up, restart Raft without running `make init` (`docker compose restart vault web`, or `make native-stop` then `infra/scripts/run-native.sh`). Refresh the login page, run `make status`, then `make init`. | The app shows **Vault lacrado** (sealed). Two of three Shamir shares unseal the node without deleting data. Click **Tentar novamente** (retry). |
 | 6–11 min | Log in as Alice. Show the entity, policies, remaining time, and **Renovar** (renew). | Userpass issues a token; it does not grant access by itself. **Sair** (log out) revokes the token. |
-| 11–17 min | Compare **Meu cofre** (my vault) as Alice and Bob, then **Compartilhados** (shared) as both. Show `{{identity.entity.name}}` in [`user.hcl`](infra/vault/policies/user.hcl). | The same policy isolates personal paths; both users can read the same shared area. |
+| 11–17 min | Compare **Meu cofre** (my vault) as Alice and Bob, then **Compartilhados** (shared) as both. Show `{{identity.entity.name}}` in [`user.hcl`](infra/vault/policies/user.hcl). As Alice, choose **Abrir por caminho** (open by path) and enter `users/bob/personal/gitlab`. | The same policy isolates personal paths; both users can read the shared area. Vault returns `403` for Alice's read. |
 | 17–22 min | Log in as `viewer`, read **Wi-Fi da equipe**, then try saving with **Novo segredo** (new secret). | Vault returns `403`. The banner shows the path, denied capability, and policy guide. |
 | 22–30 min | As Alice, open **GitHub** and **Histórico de versões** (version history). View version 1 and select **Restaurar como nova** (restore as new). Use a disposable entry to demonstrate **Destruir** (destroy). | Restore creates a new version. Delete is reversible; destroy is not. Title and type live in `custom_metadata`, separate from data. |
 | 30–35 min | Open **Transit**, encrypt a sample phrase, then decrypt it. | `vault:vN:…` shows the key version. Base64 does not encrypt anything; the key material stays in Vault. |
@@ -119,22 +129,41 @@ To add a type, follow [chapter 08](docs/en/08-adding-a-new-secret-type.md): regi
 
 ## Development
 
+From the repo root, after meeting the prerequisites for your run mode, install **ShellCheck** and **curl ≥ 7.82** for verification and the HTTP examples. Compose validation can be skipped in native mode.
+
 ```bash
 npm --prefix frontend ci
-make lint                           # Biome (lint and formatting)
+make lint
 npm --prefix frontend run typecheck
-make test                           # Vitest, coverage, and guide links
-npm --prefix frontend run test:docs # just the guide links
+make test
+npm --prefix frontend run test:docs
 npm --prefix frontend run build
 shellcheck -x infra/scripts/*.sh
-
-docker compose config --quiet
-(cd frontend && npx playwright install --with-deps chromium)
-make e2e                             # Vault + Vite already running on :5173
-BASE_URL=http://127.0.0.1:8080 make e2e # or against make demo
+make policy-test                    # seeded Raft Vault (native or Compose)
+docker compose config --quiet       # Compose only
 ```
 
-If Vite picks another port, set `BASE_URL` accordingly. On Linux, if Chromium's system dependencies are already installed, use `npx playwright install chromium` without `--with-deps`. The panel links to `docs/` on GitHub's `main` branch by default; set `VITE_DOCS_BASE_URL` before starting Vite or building the frontend to use a fork or review branch. To refresh screenshots using fictional data, run `CAPTURE_SCREENSHOTS=1 make e2e` against the seeded demo (adjust `BASE_URL` if needed).
+Before running e2e, choose how to prepare Chromium (from the root):
+
+- **Ubuntu 24.04+ amd64 without sudo:** download headless Chromium and extract the NSS, NSPR, and ALSA libraries into your home directory. The helper covers these libraries; for other distributions see [chapter 07](docs/en/07-how-the-frontend-talks-to-vault.md#local-verification).
+
+  ```bash
+  (cd frontend && npx playwright install --only-shell chromium)
+  bash infra/scripts/playwright-libs.sh
+  ```
+
+- **With sudo:** `(cd frontend && npx playwright install --with-deps chromium)`. If the system libraries are already installed, `(cd frontend && npx playwright install chromium)` is enough.
+
+With a seeded Vault and Vite running, set `BASE_URL` to the URL printed by Vite. Run one of the following from the root. Without sudo, use the `LD_LIBRARY_PATH` line or copy the helper's printed `export` into your terminal; an assignment before one command does not carry over to the next.
+
+```bash
+BASE_URL=http://127.0.0.1:5173 make e2e
+LD_LIBRARY_PATH="$HOME/.local/pw-libs/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  BASE_URL=http://127.0.0.1:5173 make e2e
+BASE_URL=http://127.0.0.1:8080 make e2e # Compose only, after make demo
+```
+
+To refresh screenshots using fictional data, add `CAPTURE_SCREENSHOTS=1` to your chosen e2e command.
 
 `make help` lists targets. `make clean CONFIRM=1` removes **all** local state and the demo volume, including the init file.
 

@@ -39,18 +39,16 @@ The display title and type live in the path's `custom_metadata`, not inside each
    } satisfies SecretType;
    ```
 
-2. In `frontend/src/secret-types/index.ts`, add `import { wifi } from "./wifi";` and put `wifi` in the `secretTypes` object. Run:
+2. In `frontend/src/secret-types/index.ts`, add `import { wifi } from "./wifi";` and put `wifi` in the `secretTypes` object. Run the checks from the repo root:
 
    ```sh
-   cd frontend
-   npm run format
-   npm run typecheck
-   npm test
-   npm run dev -- --host 127.0.0.1
+   npm --prefix frontend run format
+   npm --prefix frontend run typecheck
+   npm --prefix frontend test
    ```
 
-3. Sign in to the lab as `alice` / `alice-he4rt`. In **Novo segredo** (new secret), select **Rede Wi-Fi**, title it `Wi-Fi do laboratório`, and use the path `lab/wifi-exemplo`. Enter the fictional SSID `He4rt-Lab` and a demo password at least eight characters long. You can also generate it from the password field. Reveal **Notas** (notes) to add a fictional note such as `Somente no laboratório`. Save the secret.
-4. In **Como isso funciona**, find `POST /v1/secret/data/users/alice/lab/wifi-exemplo` followed by `POST /v1/secret/metadata/users/alice/lab/wifi-exemplo`. For a new path, the first response reports version `1`; the second returns `204` with no body. If only the second operation fails, the data was already written, and the UI reports a partial save. Reopen the secret, check its data, and edit the title and type.
+3. Reuse Vite if it's already running from this checkout, or stop it with **Ctrl+C** and run `make web-dev` from the root. Open the URL printed by Vite. Sign in to the lab as `alice` / `alice-he4rt`. In **Novo segredo** (new secret), select **Rede Wi-Fi**, title it `Wi-Fi do laboratório`, and use the path `lab/wifi-exemplo`. Enter the fictional SSID `He4rt-Lab` and a demo password at least eight characters long. You can also generate it from the password field. Reveal **Notas** (notes) to add a fictional note such as `Somente no laboratório`. Save the secret.
+4. In **Como isso funciona**, find `POST /v1/secret/data/users/alice/lab/wifi-exemplo` followed by `PATCH /v1/secret/metadata/users/alice/lab/wifi-exemplo`. For a new path, the first response reports version `1`; the second returns `204` with no body. If only the second operation fails, the data was already written, and the UI reports a partial save. Choose **Tentar apenas os metadados novamente** (retry metadata only) without writing another version.
 
 **Why it matters:** adding a template requires one module and a registry entry, not a new endpoint. Add valid and invalid examples for the new schema in `frontend/src/secret-types/registry.test.ts`.
 
@@ -62,10 +60,10 @@ In a separate terminal, use an **Alice** token. The `jq` filters print field nam
 export VAULT_ADDR=http://127.0.0.1:8200
 export VAULT_TOKEN
 VAULT_TOKEN="$(vault login -method=userpass -token-only username=alice)"
-path=users/alice/lab/wifi-exemplo
-vault read -format=json "secret/data/$path" |
+secret_path=users/alice/lab/wifi-exemplo
+vault read -format=json "secret/data/$secret_path" |
   jq '{fields: (.data.data | keys), version: .data.metadata.version}'
-vault read -format=json "secret/metadata/$path" |
+vault read -format=json "secret/metadata/$secret_path" |
   jq '.data.custom_metadata'
 vault token revoke -self
 unset VAULT_TOKEN
