@@ -44,4 +44,8 @@ expect_status 200 secret/data/users/bob/personal/gitlab
 expect_status 200 transit/keys/he4rt-demo
 expect_status 403 transit/keys/he4rt-demo/config -X POST -d '{}'
 expect_status 403 auth/userpass/users/bob
+# Reenvie o TTL do bootstrap para não mudar o valor caso a policy permita a escrita.
+for method in POST PUT; do
+  expect_status 403 auth/userpass/users/bob -X "$method" --json '{"token_ttl":"1h"}'
+done
 printf 'Policies: %d verificações HTTP passaram.\n' "$checks"
