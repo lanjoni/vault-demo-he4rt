@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Clock3,
   Dices,
+  FolderOpen,
   KeyRound,
   Layers3,
   LogOut,
@@ -16,6 +17,7 @@ import { t } from "./i18n";
 import { ErrorCard, Notice } from "./ui/common";
 import { Generator } from "./ui/generator";
 import { Brand, Login } from "./ui/login";
+import { OpenByPath } from "./ui/open-by-path";
 import { RequestPanel } from "./ui/panel";
 import { SecretDetail } from "./ui/secret-detail";
 import { type Saved, SecretForm } from "./ui/secret-form";
@@ -34,7 +36,7 @@ import { useVaultRequests } from "./vault/use-vault-requests";
 const sessionKey = "he4rt-vault-token";
 type Session = { token: string; info: TokenInfo; expiresAt: number };
 type Page =
-  | { name: "home" | "create" | "transit" }
+  | { name: "home" | "create" | "transit" | "open" }
   | { name: "detail"; path: string };
 
 function readStoredToken() {
@@ -119,7 +121,7 @@ function Workspace({
   client: VaultClient;
   session: Session;
   onRenew: (ttl: number) => void;
-  onLogout: (error?: unknown) => void;
+  onLogout: () => void;
   onExpire: () => void;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
@@ -129,7 +131,10 @@ function Workspace({
   const [sessionBusy, setSessionBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [sessionError, setSessionError] = useState<unknown>();
-  const [metadataError, setMetadataError] = useState<unknown>();
+  const [pendingMetadata, setPendingMetadata] =
+    useState<Saved["pendingMetadata"]>();
+  const [retryingMetadata, setRetryingMetadata] = useState(false);
+  const [detailRevision, setDetailRevision] = useState(0);
   const personal = `users/${session.info.meta.username}`;
   const readOnly =
     session.info.policies.includes("readonly") &&
@@ -169,32 +174,43 @@ function Workspace({
 
   function navigate(next: Page) {
     setNotice("");
-    setMetadataError(null);
+    setPendingMetadata(undefined);
     setPage(next);
   }
 
   function saved(result: Saved) {
     refresh();
-    setNotice(result.metadataError ? "" : t.saved);
-    setMetadataError(result.metadataError ?? null);
+    setNotice(result.pendingMetadata ? "" : t.saved);
+    setPendingMetadata(result.pendingMetadata);
     setPage({ name: "detail", path: result.path });
   }
 
-  async function tokenAction(revoke: boolean) {
+  async function retryMetadata() {
+    if (!pendingMetadata || retryingMetadata) return;
+    setRetryingMetadata(true);
+    try {
+      await pendingMetadata.retry();
+      setPendingMetadata((old) => (old === pendingMetadata ? undefined : old));
+      setDetailRevision((old) => old + 1);
+      refresh();
+    } catch (error) {
+      setPendingMetadata((old) =>
+        old === pendingMetadata ? { ...old, error } : old,
+      );
+    } finally {
+      setRetryingMetadata(false);
+    }
+  }
+
+  async function renew() {
     setSessionBusy(true);
     setSessionError(null);
     try {
-      if (revoke) {
-        await client.revokeSelf();
-        onLogout();
-      } else {
-        const auth = await client.renewSelf();
-        onRenew(auth.lease_duration);
-        setNotice(t.renewed);
-      }
+      const auth = await client.renewSelf();
+      onRenew(auth.lease_duration);
+      setNotice(t.renewed);
     } catch (failure) {
-      if (revoke) onLogout(failure);
-      else setSessionError(failure);
+      setSessionError(failure);
     } finally {
       setSessionBusy(false);
     }
@@ -217,16 +233,12 @@ function Workspace({
           <button
             type="button"
             disabled={sessionBusy}
-            onClick={() => void tokenAction(false)}
+            onClick={() => void renew()}
           >
             <RefreshCw size={16} />
             {t.renew}
           </button>
-          <button
-            type="button"
-            disabled={sessionBusy}
-            onClick={() => void tokenAction(true)}
-          >
+          <button type="button" onClick={onLogout}>
             <LogOut size={16} />
             {t.logout}
           </button>
@@ -245,11 +257,19 @@ function Workspace({
           <div className="workspace-toolbar">
             <button
               type="button"
-              aria-pressed={page.name !== "transit"}
+              aria-pressed={page.name !== "transit" && page.name !== "open"}
               onClick={() => navigate({ name: "home" })}
             >
               <KeyRound size={17} />
               {t.secrets}
+            </button>
+            <button
+              type="button"
+              aria-pressed={page.name === "open"}
+              onClick={() => navigate({ name: "open" })}
+            >
+              <FolderOpen size={17} />
+              {t.openByPath}
             </button>
             <button
               type="button"
@@ -267,12 +287,19 @@ function Workspace({
           <div className="workspace-feedback stack">
             <ErrorCard error={sessionError} />
             {notice && <Notice>{notice}</Notice>}
-            {metadataError != null && (
+            {pendingMetadata && (
               <>
-                <div className="message warning" role="status">
-                  {t.partialSave}
+                <div className="message warning">
+                  <span role="status">{t.partialSave}</span>
+                  <button
+                    type="button"
+                    disabled={retryingMetadata}
+                    onClick={() => void retryMetadata()}
+                  >
+                    {t.retryMetadata}
+                  </button>
                 </div>
-                <ErrorCard error={metadataError} />
+                <ErrorCard error={pendingMetadata.error} />
               </>
             )}
             {groups.map((group) =>
@@ -318,9 +345,12 @@ function Workspace({
               onCancel={() => navigate({ name: "home" })}
             />
           )}
+          {page.name === "open" && (
+            <OpenByPath onOpen={(path) => navigate({ name: "detail", path })} />
+          )}
           {page.name === "detail" && (
             <SecretDetail
-              key={page.path}
+              key={`${page.path}:${detailRevision}`}
               path={page.path}
               root={personal}
               client={client}
@@ -343,23 +373,37 @@ export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [restoring, setRestoring] = useState(Boolean(stored));
   const [error, setError] = useState<unknown>();
-  const { logs, onLog } = useVaultRequests();
+  const { logs, scope, reset } = useVaultRequests();
   const [panel, setPanel] = useState(false);
   const panelToggle = useRef<HTMLButtonElement>(null);
   const closePanel = useCallback(() => {
     setPanel(false);
     panelToggle.current?.focus();
   }, []);
+  const logout = useCallback(
+    (failure?: unknown) => {
+      if (!scope.isCurrent()) return;
+      const signedOut = reset();
+      setPanel(false);
+      storeToken(null);
+      setSession(null);
+      setError(failure ?? null);
+      return signedOut;
+    },
+    [scope, reset],
+  );
+  const expire = useCallback(() => logout(t.sessionInvalid), [logout]);
   const token = session?.token;
   const client = useMemo(
-    () => createVaultClient({ token, onLog }),
-    [token, onLog],
+    () =>
+      createVaultClient({ token, onLog: scope.onLog, onInvalidToken: expire }),
+    [token, scope, expire],
   );
 
   useEffect(() => {
-    if (!stored) return;
+    if (!stored || !restoring) return;
     let active = true;
-    void lookup(stored, onLog).then(
+    void lookup(stored, scope.onLog).then(
       (value) => {
         if (active) {
           setSession(value);
@@ -368,8 +412,8 @@ export function App() {
       },
       (failure: unknown) => {
         if (active) {
-          if (isInvalidToken(failure)) storeToken(null);
-          setError(isInvalidToken(failure) ? t.sessionInvalid : failure);
+          if (isInvalidToken(failure)) logout(t.sessionInvalid);
+          else setError(failure);
           setRestoring(false);
         }
       },
@@ -377,12 +421,15 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [onLog, stored]);
+  }, [scope, stored, restoring, logout]);
 
   async function login(nextToken: string) {
     setError(null);
+    setPanel(false);
+    const nextScope = reset();
     try {
-      const value = await lookup(nextToken, onLog);
+      const value = await lookup(nextToken, nextScope.onLog);
+      if (!nextScope.isCurrent()) return;
       storeToken(nextToken);
       setSession(value);
     } catch (failure) {
@@ -391,12 +438,13 @@ export function App() {
     }
   }
 
-  const logout = useCallback((failure?: unknown) => {
-    storeToken(null);
-    setSession(null);
-    setError(failure ?? null);
-  }, []);
-  const expire = useCallback(() => logout(t.sessionInvalid), [logout]);
+  function signOut() {
+    const signedOut = logout();
+    if (!signedOut) return;
+    void client.revokeSelf().catch((failure: unknown) => {
+      if (signedOut.isCurrent() && !isInvalidToken(failure)) setError(failure);
+    });
+  }
 
   return (
     <>
@@ -425,10 +473,12 @@ export function App() {
               client={client}
               session={session}
               onExpire={expire}
-              onLogout={logout}
+              onLogout={signOut}
               onRenew={(ttl) =>
-                setSession(
-                  (old) => old && { ...old, expiresAt: expiration(ttl) },
+                setSession((old) =>
+                  old && scope.isCurrent()
+                    ? { ...old, expiresAt: expiration(ttl) }
+                    : old,
                 )
               }
             />

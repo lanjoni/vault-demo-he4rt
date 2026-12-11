@@ -58,15 +58,25 @@ describe("request examples", () => {
       `VAULT_TOKEN="$VAULT_TOKEN" vault read -format=json 'secret/data/users/alice/café' 'version=2'`,
     );
     expect(
-      commands("DELETE", "/v1/secret/data/users/alice/path", null, true)
-        .cliEquivalent,
-    ).toContain("vault delete");
-    expect(
       commands("GET", "/v1/sys/seal-status", null, false).cliEquivalent,
     ).toBe("vault status -format=json");
     expect(
       commands("POST", "/v1/auth/token/renew-self", {}, true).cliEquivalent,
     ).toContain("vault write -force");
+  });
+
+  it("shows a redacted merge patch as curl and Vault CLI", () => {
+    const example = commands(
+      "PATCH",
+      "/v1/secret/metadata/example",
+      { custom_metadata: { title: "private title" } },
+      true,
+    );
+    expect(example.curl).toContain("application/merge-patch+json");
+    expect(example.cliEquivalent).toContain(
+      "vault patch 'secret/metadata/example' -",
+    );
+    expect(JSON.stringify(example)).not.toContain("private title");
   });
 
   it("uses unauthed login with redacted JSON and escapes shell metacharacters", () => {

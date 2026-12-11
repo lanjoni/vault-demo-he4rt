@@ -39,6 +39,7 @@ export function SecretDetail({
   const [edit, setEdit] = useState(false);
   const [history, setHistory] = useState(false);
   const [destroying, setDestroying] = useState<number>();
+  const [deleting, setDeleting] = useState<number>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -46,24 +47,21 @@ export function SecretDetail({
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      client.metadata(path),
-      client.readSecret(path, selection.version),
-    ]).then(
-      ([metadata, item]) => {
-        if (active) {
-          setSnapshot({ metadata, item });
-          setLoading(false);
-        }
-      },
-      (failure: unknown) => {
-        if (active) {
-          setSnapshot(null);
-          setError(failure);
-          setLoading(false);
-        }
-      },
-    );
+    void (async () => {
+      const item = await client.readSecret(path, selection.version);
+      if (!active) return;
+      const metadata = await client.metadata(path);
+      if (active) {
+        setSnapshot({ metadata, item });
+        setLoading(false);
+      }
+    })().catch((failure: unknown) => {
+      if (active) {
+        setSnapshot(null);
+        setError(failure);
+        setLoading(false);
+      }
+    });
     return () => {
       active = false;
     };
@@ -87,13 +85,13 @@ export function SecretDetail({
     try {
       await action();
       setNotice(success);
-      setDestroying(undefined);
       load(goLatest ? undefined : version);
       onChanged();
     } catch (failure) {
-      setDestroying(undefined);
       setError(failure);
     } finally {
+      setDestroying(undefined);
+      setDeleting(undefined);
       setBusy(false);
     }
   }
@@ -237,16 +235,10 @@ export function SecretDetail({
               type="button"
               title={t.deleteHint}
               disabled={busy}
-              onClick={() =>
-                void mutate(
-                  () => client.deleteLatest(path),
-                  t.changedVersion,
-                  true,
-                )
-              }
+              onClick={() => setDeleting(item.metadata.version)}
             >
               <Trash2 size={16} />
-              {t.deleteLatest}
+              {t.deleteShown(item.metadata.version)}
             </button>
           </div>
         )}
@@ -338,6 +330,39 @@ export function SecretDetail({
               })}
           </div>
         </div>
+      )}
+      {deleting !== undefined && (
+        <Dialog
+          title={t.deleteConfirm(deleting)}
+          onClose={() => {
+            if (!busy) setDeleting(undefined);
+          }}
+        >
+          <p>{t.deleteHint}</p>
+          <div className="actions">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setDeleting(undefined)}
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="button"
+              className="danger-button"
+              disabled={busy}
+              onClick={() =>
+                void mutate(
+                  () => client.deleteVersion(path, deleting),
+                  t.changedVersion,
+                  true,
+                )
+              }
+            >
+              {t.deleteShown(deleting)}
+            </button>
+          </div>
+        </Dialog>
       )}
       {destroying !== undefined && (
         <Dialog

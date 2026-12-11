@@ -1,4 +1,4 @@
-export type Capability = "read" | "list" | "create" | "update" | "delete";
+export type Capability = "read" | "list" | "create" | "update" | "patch";
 
 export class VaultError extends Error {
   constructor(

@@ -47,7 +47,13 @@ export const t = {
   readOnly: "O acesso pessoal depende da policy do token.",
   title: "Título",
   titleHint: "Ex.: Credenciais do GitHub",
-  path: "Caminho no KV",
+  openByPath: "Abrir por caminho",
+  exactPath: "Caminho exato no KV",
+  openPathHelp:
+    "Use o caminho relativo ao mount secret/, por exemplo users/bob/personal/gitlab. O Vault usa as permissões do seu token.",
+  invalidPath:
+    "Informe um caminho com segmentos válidos, sem pontos isolados, barras extras, ? ou #.",
+  open: "Abrir segredo",
   relativePath: "Pasta / nome",
   pathHint: "Ex.: pessoal/github",
   pathHelp:
@@ -57,8 +63,9 @@ export const t = {
   editing: "Editar segredo",
   save: "Salvar segredo",
   saved: "Segredo salvo.",
-  partialSave:
-    "Os dados foram escritos, mas o Vault não salvou o título e o tipo. Atualize os metadados editando este segredo.",
+  partialSave: "Os dados foram escritos, mas o Vault não salvou os metadados.",
+  retryMetadata: "Tentar apenas os metadados novamente",
+  titleTooLong: "O título pode ter no máximo 512 bytes em UTF-8.",
   invalidForm: "Verifique os campos e preencha os dados obrigatórios.",
   invalidField: "Valor inválido. Confira o formato e os campos obrigatórios.",
   invalidGeneric:
@@ -84,7 +91,6 @@ export const t = {
     "Os metadados mostram o estado de cada versão sem expor seus valores.",
   createdAt: "Criada em",
   deletedAt: "Excluída em",
-  status: "Estado",
   available: "Disponível",
   deleted: "Excluída",
   destroyed: "Destruída",
@@ -99,7 +105,8 @@ export const t = {
     "A restauração copia os dados antigos para uma nova versão; não reescreve o histórico nem altera título ou tipo.",
   restored: "Dados copiados para uma nova versão.",
   delete: "Excluir",
-  deleteLatest: "Excluir segredo",
+  deleteShown: (version: number) => `Excluir segredo · versão ${version}`,
+  deleteConfirm: (version: number) => `Excluir a versão ${version}?`,
   deleteHint:
     "A exclusão é reversível. O caminho e o histórico permanecem no Vault.",
   undelete: "Recuperar",
@@ -127,7 +134,7 @@ export const t = {
   transitTitle: "Playground Transit",
   transitIntro: "Criptografe texto com he4rt-demo. A chave permanece no Vault.",
   transitBase64:
-    "O navegador codifica o texto UTF-8 em Base64 para a API. Base64 não é criptografia. O Vault devolve uma cifra no formato vault:v1:…",
+    "O navegador codifica o texto UTF-8 em Base64 para a API. Base64 não é criptografia. O Vault devolve uma cifra no formato vault:vN:… (N é a versão da chave).",
   plain: "Texto original",
   cipher: "Texto cifrado",
   decoded: "Texto decifrado",
@@ -136,15 +143,15 @@ export const t = {
   how: "Como isso funciona",
   howHeading: "Por trás do cofre",
   howIntro:
-    "Requisições reais à API do Vault. Os valores sensíveis são substituídos nos exemplos.",
+    "Até 200 requisições reais desta sessão. Os valores sensíveis são substituídos nos exemplos.",
   howEmpty: "As chamadas ao Vault aparecerão aqui.",
   howRequest: "Corpo da requisição",
   howNoBody: "Sem corpo",
   howNoStatus: "Sem resposta HTTP",
   showDocs: "Ler no guia",
-  denied: "Acesso negado · 403",
+  denied: "O Vault recusou a operação (403)",
   deniedMessage: (capability: string, path: string) =>
-    `A policy do seu token não permite ${capability} em ${path}.`,
+    `Operação: ${capability} em ${path}. Normalmente, a policy não permite essa capacidade.`,
   deniedDocs: "Entenda as policies",
   capabilities: "Confira a capacidade no terminal:",
   sealed: "Vault lacrado",

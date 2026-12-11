@@ -7,7 +7,12 @@ import {
   UnavailableError,
   VaultError,
 } from "./errors";
-import { commands, type Method, type VaultRequestLog } from "./log";
+import {
+  commands,
+  jsonContentType,
+  type Method,
+  type VaultRequestLog,
+} from "./log";
 
 export type SecretData = Record<string, unknown>;
 export type VersionInfo = {
@@ -71,13 +76,18 @@ function deletedVersion(payload: unknown) {
 export function createVaultClient({
   token,
   onLog = () => {},
+  onInvalidToken,
   fetcher = globalThis.fetch,
 }: {
   token?: string;
   onLog?: (log: VaultRequestLog) => void;
+  onInvalidToken?: () => void;
   fetcher?: typeof fetch;
 } = {}) {
-  async function request<T>(endpoint: string, options: Options): Promise<T> {
+  const lookupEndpoint = "auth/token/lookup-self";
+  let tokenCheck: Promise<void> | undefined;
+
+  async function send<T>(endpoint: string, options: Options): Promise<T> {
     const { method, capability, doc, body } = options;
     const path = `/v1/${endpoint}`;
     const authenticated = options.auth !== false;
@@ -87,7 +97,7 @@ export function createVaultClient({
     try {
       const headers: Record<string, string> = {};
       if (authenticated && token) headers["X-Vault-Token"] = token;
-      if (body) headers["Content-Type"] = "application/json";
+      if (body) headers["Content-Type"] = jsonContentType(method);
       const response = await fetcher(path, {
         method,
         headers,
@@ -136,6 +146,43 @@ export function createVaultClient({
     }
   }
 
+  async function request<T>(endpoint: string, options: Options): Promise<T> {
+    try {
+      return await send<T>(endpoint, options);
+    } catch (error) {
+      if (
+        token &&
+        onInvalidToken &&
+        options.auth !== false &&
+        endpoint !== lookupEndpoint &&
+        error instanceof PermissionDeniedError
+      ) {
+        tokenCheck ??= send<Envelope<TokenInfo>>(lookupEndpoint, {
+          method: "GET",
+          capability: "read",
+          doc: "auth",
+        })
+          .then(
+            ({ data }) => {
+              if (!(data.ttl > 0)) onInvalidToken();
+            },
+            (failure: unknown) => {
+              if (
+                failure instanceof VaultError &&
+                (failure.status === 403 || failure.status === 400)
+              )
+                onInvalidToken();
+            },
+          )
+          .finally(() => {
+            tokenCheck = undefined;
+          });
+        await tokenCheck;
+      }
+      throw error;
+    }
+  }
+
   const read = async <T>(endpoint: string, doc: DocSection) =>
     (
       await request<Envelope<T>>(endpoint, {
@@ -177,7 +224,7 @@ export function createVaultClient({
         )
       ).auth;
     },
-    lookupSelf: () => read<TokenInfo>("auth/token/lookup-self", "auth"),
+    lookupSelf: () => read<TokenInfo>(lookupEndpoint, "auth"),
     async renewSelf() {
       return (await write<{ auth: Auth }>("auth/token/renew-self", "auth", {}))
         .auth;
@@ -221,15 +268,15 @@ export function createVaultClient({
         )
       ).data;
     },
-    writeMetadata: (path: string, type: string, title: string) =>
-      write<void>(kvPath("metadata", path), "registry", {
-        custom_metadata: { type, title },
-      }),
-    deleteLatest: (path: string) =>
-      request<void>(kvPath("data", path), {
-        method: "DELETE",
-        capability: "delete",
-        doc: "kv",
+    patchMetadata: (
+      path: string,
+      custom_metadata: { type?: string; title?: string },
+    ) =>
+      request<void>(kvPath("metadata", path), {
+        method: "PATCH",
+        capability: "patch",
+        doc: "registry",
+        body: { custom_metadata },
       }),
     deleteVersion: (path: string, version: number) =>
       write<void>(kvPath("delete", path), "kv", { versions: [version] }),

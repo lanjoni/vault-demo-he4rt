@@ -10,7 +10,6 @@ export const sections = {
   kv: "05-kv-v2-segredos-e-versoes.md#data-metadata-e-histórico",
   transit: "06-transit.md#encrypt-e-decrypt-como-alice",
   client: "07-como-o-frontend-fala-com-o-vault.md#cliente-http-e-proxy",
-  requests: "07-como-o-frontend-fala-com-o-vault.md#painel-de-requisições",
   registry: "08-adicionando-um-novo-tipo-de-segredo.md#registro-de-tipos",
 } as const;
 

@@ -1,4 +1,6 @@
-export type Method = "GET" | "LIST" | "POST" | "PUT" | "DELETE";
+export type Method = "GET" | "PATCH" | "POST" | "PUT";
+export const jsonContentType = (method: Method) =>
+  method === "PATCH" ? "application/merge-patch+json" : "application/json";
 export type VaultRequestLog = {
   id: number;
   method: Method;
@@ -65,7 +67,9 @@ export function commands(
     "curl -sS -X",
     method,
     authenticated ? '-H "X-Vault-Token: $VAULT_TOKEN"' : "",
-    safeBody ? `-H 'Content-Type: application/json' --data ${json}` : "",
+    safeBody
+      ? `-H 'Content-Type: ${jsonContentType(method)}' --data ${json}`
+      : "",
     `"$VAULT_ADDR"${quote(path)}`,
   ]
     .filter(Boolean)
@@ -84,11 +88,8 @@ export function commands(
         cliEquivalent = `${prefix} read -format=json ${quote(endpoint)}${version ? ` ${quote(`version=${version}`)}` : ""}`;
       break;
     }
-    case "LIST":
-      cliEquivalent = `${prefix} list ${quote(endpoint)}`;
-      break;
-    case "DELETE":
-      cliEquivalent = `${prefix} delete ${quote(endpoint)}`;
+    case "PATCH":
+      cliEquivalent = `printf '%s' ${json} | ${prefix} patch ${quote(endpoint)} -`;
       break;
     default:
       cliEquivalent =

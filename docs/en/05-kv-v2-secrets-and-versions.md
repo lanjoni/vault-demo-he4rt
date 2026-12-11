@@ -15,6 +15,8 @@ The `secret/` mount is KV v2. The CLI inserts the right segment when you use `-m
 
 In the demo, each user has `users/<username>/...`; shared space is `shared/...`. Folders are path segments. The frontend writes `type` and `title` in `custom_metadata` in a second request; without `type`, it uses `generic`. Don't put secrets in key names or `custom_metadata`: reads from the data endpoint also include that metadata.
 
+The browser sends `PATCH` with `application/merge-patch+json` to change only the title or type that changed, preserving other fields. The title is validated before writing data (up to 512 UTF-8 bytes). If only metadata fails, **Tentar apenas os metadados novamente** (retry metadata only) does not create an extra version.
+
 The seed creates three GitHub versions for Alice. Read the metadata and retrieve version 1 without printing the password:
 
 ```bash
@@ -81,6 +83,8 @@ The CLI returned `Success! Data written to: secret/metadata/users/alice/personal
 
 ## Delete, undelete, and destroy
 
+In the UI, **Excluir segredo** (delete secret) confirms and deletes the displayed version, even if another client has already written a newer one. The UI then reloads the current state.
+
 Soft-delete version 1, verify that reading it returns `404`, then recover the same version. Finally, destroy version 1 and check the history. **Don't use the GitHub path in this section.**
 
 ```bash
@@ -122,6 +126,10 @@ vault kv metadata delete -mount=secret "$p"
 vault token revoke -self
 unset VAULT_TOKEN
 ```
+
+## Recovering an incomplete seed
+
+If `make seed` reports an incomplete fixture (missing versions or `type`/`title`), it does not repair or overwrite the existing key. If you have edits you want to keep, preserve them and use a separate disposable lab for the exercise. **Only for a disposable fixture with no edits to preserve**, sign in as the owner or admin, run `vault kv metadata delete -mount=secret <path>` using the reported path (without the `secret/` prefix), then run `make seed` again from the root. This deletes the entire history of that key. In dev mode, you can instead run `make dev-stop` and `make dev` to discard and recreate the in-memory lab.
 
 ## Why it matters
 

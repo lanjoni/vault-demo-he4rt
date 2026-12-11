@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { resolveTypeId, type SecretTypeId, secretTypes } from "../secret-types";
 import type { Field } from "../secret-types/types";
 import type { SecretData, VaultClient } from "../vault/client";
+import { isSecretPath } from "../vault/path";
 import { ErrorCard } from "./common";
 import { Generator } from "./generator";
 import { SecretInput } from "./sensitive";
@@ -16,17 +17,13 @@ type Existing = {
   data: SecretData;
   cas: number;
 };
-export type Saved = { path: string; metadataError?: unknown };
+export type Saved = {
+  path: string;
+  pendingMetadata?: { error: unknown; retry: () => Promise<void> };
+};
 
 const text = (value: unknown) =>
   typeof value === "string" ? value : (JSON.stringify(value) ?? "");
-const safePath = (path: string) =>
-  path
-    .split("/")
-    .every(
-      (part) =>
-        /^[\p{L}\p{N}_.-]+$/u.test(part) && part !== "." && part !== "..",
-    );
 
 function GenericRow({
   row,
@@ -129,11 +126,14 @@ export function SecretForm({
     const relative = path.trim();
     setError(null);
     setInvalid([]);
-    if (!title.trim() || (!existing && !safePath(relative))) {
-      setError(t.invalidForm);
+    const trimmedTitle = title.trim();
+    const tooLong = new TextEncoder().encode(trimmedTitle).length > 512;
+    const invalidPath = !existing && !isSecretPath(relative);
+    if (!trimmedTitle || tooLong || invalidPath) {
+      setError(tooLong ? t.titleTooLong : t.invalidForm);
       setInvalid([
-        !title.trim() ? "title" : "",
-        !existing && !safePath(relative) ? "path" : "",
+        !trimmedTitle || tooLong ? "title" : "",
+        invalidPath ? "path" : "",
       ]);
       return;
     }
@@ -187,11 +187,18 @@ export function SecretForm({
         existing ? "update" : "create",
         existing?.cas ?? 0,
       );
-      try {
-        await client.writeMetadata(fullPath, type, title.trim());
-      } catch (metadataError) {
-        onSaved({ path: fullPath, metadataError });
-        return;
+      const metadata = {
+        ...(existing?.type !== type && { type }),
+        ...(existing?.title.trim() !== trimmedTitle && { title: trimmedTitle }),
+      };
+      if (Object.keys(metadata).length > 0) {
+        const retry = () => client.patchMetadata(fullPath, metadata);
+        try {
+          await retry();
+        } catch (error) {
+          onSaved({ path: fullPath, pendingMetadata: { error, retry } });
+          return;
+        }
       }
       onSaved({ path: fullPath });
     } catch (failure) {

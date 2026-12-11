@@ -105,7 +105,10 @@ describe("Vault HTTP API", () => {
     expect(
       await client.writeSecret(path, { password: "kv-password" }, "create", 0),
     ).toEqual({ version: 1 });
-    await client.writeMetadata(path, "login", "Título privado");
+    await client.patchMetadata(path, {
+      type: "login",
+      title: "Título privado",
+    });
     expect(await client.metadata(path)).toEqual(metadata);
     expect(calls()).toEqual([
       [
@@ -122,8 +125,8 @@ describe("Vault HTTP API", () => {
       ],
       [
         `/v1/secret/metadata/${encoded}`,
-        "POST",
-        jsonHeader,
+        "PATCH",
+        { ...tokenHeader, "Content-Type": "application/merge-patch+json" },
         { custom_metadata: metadata.custom_metadata },
       ],
       [`/v1/secret/metadata/${encoded}`, "GET", tokenHeader, undefined],
@@ -147,16 +150,13 @@ describe("Vault HTTP API", () => {
       empty(),
       empty(),
       empty(),
-      empty(),
     );
     expect(await client.readSecret(path, 1)).toEqual(live);
-    await client.deleteLatest(path);
     await client.deleteVersion(path, 1);
     await client.undeleteVersion(path, 1);
     await client.destroyVersion(path, 1);
     expect(calls()).toEqual([
       [`/v1/secret/data/${encoded}?version=1`, "GET", tokenHeader, undefined],
-      [`/v1/secret/data/${encoded}`, "DELETE", tokenHeader, undefined],
       [`/v1/secret/delete/${encoded}`, "POST", jsonHeader, { versions: [1] }],
       [`/v1/secret/undelete/${encoded}`, "POST", jsonHeader, { versions: [1] }],
       [`/v1/secret/destroy/${encoded}`, "PUT", jsonHeader, { versions: [1] }],
@@ -213,6 +213,27 @@ describe("Vault HTTP API", () => {
     });
     expect(JSON.stringify(logs)).not.toContain("server secret");
   });
+
+  it.each([200, 403, 503])(
+    "checks an authenticated 403 with lookup-self (HTTP %i)",
+    async (lookupStatus) => {
+      const fetcher = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(json(null, 403))
+        .mockResolvedValueOnce(json({ data: { ttl: 60 } }, lookupStatus));
+      const onInvalidToken = vi.fn();
+      const client = createVaultClient({ token, fetcher, onInvalidToken });
+      await expect(client.readSecret(path)).rejects.toMatchObject({
+        path: `/v1/secret/data/${encoded}`,
+        status: 403,
+      });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(fetcher.mock.calls[1]?.[0]).toBe("/v1/auth/token/lookup-self");
+      expect(onInvalidToken).toHaveBeenCalledTimes(
+        lookupStatus === 403 ? 1 : 0,
+      );
+    },
+  );
 
   it("distinguishes sealed, unavailable, and bad requests and logs each completion", async () => {
     const { client, fetcher, logs } = setup(

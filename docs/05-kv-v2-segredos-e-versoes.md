@@ -15,6 +15,8 @@ O mount `secret/` é KV v2. A CLI insere o segmento certo quando você usa `-mou
 
 Na demo, cada usuário tem `users/<username>/...`; o espaço compartilhado é `shared/...`. As pastas são segmentos do caminho. O frontend grava `type` e `title` em `custom_metadata` numa segunda requisição; sem `type`, o frontend usa `generic`. Não ponha segredos em nomes de chave nem em `custom_metadata`: a leitura de dados também inclui esses metadados.
 
+O navegador usa `PATCH` com `application/merge-patch+json` para alterar só o título ou o tipo que mudou, preservando outros campos. O título é validado antes da escrita dos dados (até 512 bytes em UTF-8). Se só os metadados falharem, **Tentar apenas os metadados novamente** não cria uma versão extra.
+
 O seed cria três versões de GitHub para Alice. Leia os metadados e consulte a versão 1 sem imprimir a senha:
 
 ```bash
@@ -81,6 +83,8 @@ A CLI retornou `Success! Data written to: secret/metadata/users/alice/personal/k
 
 ## Delete, undelete e destroy
 
+Na interface, **Excluir segredo** confirma e exclui a versão exibida, mesmo que outro cliente já tenha gravado uma mais recente. Depois, a interface recarrega o estado atual.
+
 Exclua logicamente a versão 1, confirme que a leitura dela dá `404`, depois recupere a mesma versão. Por fim, destrua a versão 1 e confira o histórico. **Não use o caminho do GitHub nesta seção.**
 
 ```bash
@@ -122,6 +126,10 @@ vault kv metadata delete -mount=secret "$p"
 vault token revoke -self
 unset VAULT_TOKEN
 ```
+
+## Recuperar um seed incompleto
+
+Se `make seed` indicar uma fixture incompleta (faltam versões ou `type`/`title`), ele não corrige nem sobrescreve a chave existente. Se a chave tiver edições que você quer manter, preserve-as e use outro laboratório descartável para o exercício. **Só para uma fixture descartável sem alterações a preservar**, autentique-se como o dono ou o admin, use `vault kv metadata delete -mount=secret <caminho>` com o caminho indicado (sem o prefixo `secret/`) e rode `make seed` de novo na raiz. Isso remove todo o histórico daquela chave. No modo dev, outra opção é `make dev-stop` e `make dev` para descartar e recriar o laboratório em memória.
 
 ## Por que isso importa
 

@@ -1,5 +1,5 @@
 import { Braces, ExternalLink, Terminal, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import type { VaultRequestLog } from "../vault/log";
 
@@ -10,13 +10,34 @@ export function RequestPanel({
   logs: VaultRequestLog[];
   onClose: () => void;
 }) {
+  const [modal, setModal] = useState(
+    () => window.matchMedia("(max-width: 1050px)").matches,
+  );
+  const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
-    closeButton.current?.focus();
+    const query = window.matchMedia("(max-width: 1050px)");
+    const sync = () => setModal(query.matches);
+    query.addEventListener("change", sync);
+    sync();
+    return () => query.removeEventListener("change", sync);
   }, []);
 
-  return (
-    <aside className="request-panel" aria-label={t.how}>
+  useEffect(() => {
+    const element = modal ? dialog.current : null;
+    element?.showModal();
+    closeButton.current?.focus();
+    return () => element?.close();
+  }, [modal]);
+
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
+
+  const content = (
+    <>
       <header className="split">
         <div>
           <div className="eyebrow">
@@ -29,7 +50,7 @@ export function RequestPanel({
           ref={closeButton}
           type="button"
           className="icon-button"
-          onClick={onClose}
+          onClick={close}
           aria-label={t.close}
         >
           <X size={18} />
@@ -74,6 +95,24 @@ export function RequestPanel({
           </details>
         ))}
       </div>
+    </>
+  );
+
+  return modal ? (
+    <dialog
+      className="request-panel request-modal"
+      ref={dialog}
+      aria-label={t.how}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      {content}
+    </dialog>
+  ) : (
+    <aside className="request-panel" aria-label={t.how}>
+      {content}
     </aside>
   );
 }

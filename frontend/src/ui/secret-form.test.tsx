@@ -18,7 +18,7 @@ function setup() {
   const write = vi
     .spyOn(client, "writeSecret")
     .mockResolvedValue({ version: 1 });
-  const meta = vi.spyOn(client, "writeMetadata").mockResolvedValue(undefined);
+  const meta = vi.spyOn(client, "patchMetadata").mockResolvedValue(undefined);
   const onSaved = vi.fn();
   const root = "users/alice";
   render(
@@ -80,7 +80,10 @@ it("stores generic JSON as data, then writes type and title separately", async (
     "create",
     0,
   );
-  expect(meta).toHaveBeenCalledWith(path, "generic", "Configuração");
+  expect(meta).toHaveBeenCalledWith(path, {
+    type: "generic",
+    title: "Configuração",
+  });
   expect(write).toHaveBeenCalledBefore(meta);
 });
 
@@ -89,7 +92,7 @@ it("reports a partial save separately when the metadata request is denied", asyn
   const path = `${root}/conta`;
   const metadataError = new PermissionDeniedError(
     `/v1/secret/metadata/${path}`,
-    "update",
+    "patch",
   );
   meta.mockRejectedValueOnce(metadataError);
   fill(t.title, "Demo");
@@ -98,7 +101,10 @@ it("reports a partial save separately when the metadata request is denied", asyn
   fill(t.labels.password, "demo-only");
   save();
   await waitFor(() =>
-    expect(onSaved).toHaveBeenCalledWith({ path, metadataError }),
+    expect(onSaved).toHaveBeenCalledWith({
+      path,
+      pendingMetadata: { error: metadataError, retry: expect.any(Function) },
+    }),
   );
   expect(write).toHaveBeenCalledTimes(1);
 });
