@@ -6,6 +6,8 @@ A HashiCorp Vault lab for the [He4rt Developers](https://heartdevs.com/) communi
 
 > **For local learning only.** The passwords are public, the data is fictional, and the demo Vault does not use TLS. Don't expose the services to the network or store real secrets. [Chapter 09](docs/en/09-going-to-production.md) covers what to change for production.
 
+Brand assets: the [official favicon](https://heartdevs.com/favicon.ico) and the SVG logo from the [He4rt Developers site header](https://heartdevs.com/).
+
 ## Screenshots
 
 | Login | Secret and request panel |

@@ -6,6 +6,8 @@ Laboratório de HashiCorp Vault para a comunidade [He4rt Developers](https://hea
 
 > **Apenas para aprendizado local.** As senhas são públicas, os dados são fictícios e o Vault da demo não usa TLS. Não exponha os serviços à rede nem guarde segredos reais. A [etapa 09](docs/09-indo-para-producao.md) descreve o que mudar para produção.
 
+Identidade visual: [favicon oficial](https://heartdevs.com/favicon.ico) e logo extraído do SVG no cabeçalho do [site da He4rt Developers](https://heartdevs.com/).
+
 ## Telas
 
 | Login | Segredo e painel de requisições |

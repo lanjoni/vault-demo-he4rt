@@ -231,7 +231,9 @@ small {
   font-weight: 800;
   letter-spacing: -0.03em;
 }
-.brand-mark,
+.brand-mark {
+  object-fit: contain;
+}
 .landing-icon {
   display: grid;
   place-items: center;

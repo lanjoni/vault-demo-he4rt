@@ -1,4 +1,4 @@
-import { ArrowRight, Heart, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowRight, LockKeyhole, ShieldCheck } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { t } from "../i18n";
 import type { VaultClient } from "../vault/client";
@@ -8,9 +8,13 @@ import { ErrorCard } from "./common";
 export function Brand() {
   return (
     <div className="brand">
-      <span className="brand-mark">
-        <Heart size={21} />
-      </span>
+      <img
+        className="brand-mark"
+        src="/he4rt-logo.svg"
+        width={38}
+        height={38}
+        alt=""
+      />
       <span>{t.brand}</span>
     </div>
   );
