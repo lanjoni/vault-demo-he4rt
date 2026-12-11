@@ -1,0 +1,21 @@
+:root {
+  color-scheme: dark;
+  --bg: #09080c;
+  --surface: #15121b;
+  --raised: #211c2b;
+  --text: #f6f1ff;
+  --muted: #bdb0cf;
+  --link: #c6a7ff;
+  --primary: #782bf1;
+  --on-primary: #ffffff;
+  --border: #746386;
+  --focus: #dfbaff;
+  --danger: #ffa0ae;
+  --success: #80e0b0;
+  --warning: #ffca86;
+  --line: #2d2538;
+  --radius: 12px;
+  --header-height: 68px;
+  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
