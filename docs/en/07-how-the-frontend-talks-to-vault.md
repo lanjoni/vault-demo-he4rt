@@ -1,0 +1,129 @@
+# 07 — How the frontend talks to Vault
+
+**Goal:** trace a browser request to Vault, understand the demo session, and reproduce the request from a terminal. Use only the fictional accounts and secrets in this repository.
+
+## HTTP client and proxy
+
+With Vault unsealed, configured, and seeded as described in [step 02](02-running-and-unsealing.md), run:
+
+```sh
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+From another terminal, verify the full path through the proxy:
+
+```sh
+curl --fail --silent http://127.0.0.1:5173/v1/sys/seal-status |
+  jq '{sealed, version}'
+```
+
+Output captured locally:
+
+```json
+{
+  "sealed": false,
+  "version": "2.2.2"
+}
+```
+
+The browser always calls relative paths: **browser → same-origin `/v1/…` → proxy → Vault**. Vite forwards to `VAULT_ADDR` (default `http://127.0.0.1:8200`). For an already configured test Vault on another port, run `VAULT_ADDR=http://127.0.0.1:8210 npm run dev -- --host 127.0.0.1`. In Compose, nginx proxies `/v1/`. Neither setup requires opening CORS on Vault.
+
+The typed [HTTP client](../../frontend/src/vault/client.ts) has a function per operation, sends `X-Vault-Token` on authenticated calls, and rejects fetch redirects. It lists KV v2 folders using `GET …/metadata/?list=true`, the Vault equivalent of `LIST` that also works through Node's HTTP proxy. The tree reads **metadata** for titles and types; it only requests a secret's **data** when you open it. A deleted version can return `404` with version metadata, which the UI distinguishes from a missing path.
+
+## Session and token storage
+
+1. Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and sign in as `alice` / `alice-he4rt` (demo only). The app sends `POST /v1/auth/userpass/login/alice`, followed by `GET /v1/auth/token/lookup-self`.
+2. Look for **Entidade: alice** (entity), **Policies: default, user**, and the TTL countdown. Vault returns an entity ID and `meta.username`; the demo bootstrap gives the entity the same name as the user. **Renovar** (renew) calls `renew-self` and refreshes the countdown using the returned lease duration, subject to the maximum TTL.
+3. Reload the tab: the app validates the token again with `lookup-self`. **Sair** (log out) attempts `revoke-self` and clears local state even if revocation fails. A network error means you must not assume the server revoked the token.
+
+To verify the same identity in the CLI, enter the demo password at its prompt:
+
+```sh
+export VAULT_ADDR=http://127.0.0.1:8200
+export VAULT_TOKEN
+VAULT_TOKEN="$(vault login -method=userpass -token-only username=alice)"
+vault token lookup -format=json |
+  jq '{username: .data.meta.username, policies: .data.policies}'
+vault token revoke -self
+unset VAULT_TOKEN
+```
+
+Captured output with no token shown:
+
+```json
+{
+  "username": "alice",
+  "policies": ["default", "user"]
+}
+```
+
+**Why it matters:** React memory is lost on reload. `sessionStorage` keeps the token through a reload of the tab without putting it in `localStorage`; it does not protect against XSS. Any JavaScript executing on the same origin can read it. Secret values are not persisted to browser storage. Masking and auto-hiding after about 15 seconds limit on-screen exposure, not access by malicious scripts. Copy feedback disappears on its own; manually clear the clipboard, especially if it has history or sync.
+
+## Request panel
+
+Open **Como isso funciona** (how it works), select **GitHub** in the tree, and expand `GET /v1/secret/data/users/alice/personal/github`. The successful request returns `200`; timing varies. The panel shows method, path, body, status, and duration along with equivalent curl and Vault CLI examples and a guide link. The [request hook](../../frontend/src/vault/use-vault-requests.ts) keeps logs in memory. The [sanitizer](../../frontend/src/vault/log.ts) redacts passwords, KV field names and values, custom metadata, and Transit inputs. It does not record headers or response bodies. Commands use `$VAULT_TOKEN`, not the actual token. Paths are visible, so do not put confidential information in path names.
+
+![Secret detail with the HTTP panel open](../assets/screenshots/secret-detail-panel.png)
+
+- Sign in as `viewer` / `viewer-he4rt` and try to create a secret at `e2e/denied`. The `403` card shows the `create` capability and the path. With a **viewer** token in your terminal, this check returned:
+
+  ```sh
+  vault token capabilities secret/data/users/viewer/e2e/denied
+  ```
+
+  ```text
+  deny
+  ```
+
+- A sealed Vault returning `503` and an unreachable server are shown separately. **Tentar novamente** (retry) refreshes the seal status on the login screen. See [Running and unsealing](02-running-and-unsealing.md) and [Policies](04-policies.md).
+- The password generator calls `crypto.getRandomValues` locally. **Gerar via Vault** uses bytes from `sys/tools/random/64` but still selects the password on the client. It rejects bytes at or above the largest multiple of the alphabet size that fits in 256, avoiding modulo bias. The selected sets define what characters are allowed, not which ones must appear.
+- In **Transit**, UTF-8 text is encoded as Base64 before it is sent to the encrypt endpoint. Base64 is encoding, not encryption. The demo key returns ciphertext beginning with `vault:v1:`; the decrypted bytes are converted back to UTF-8 text. See [Transit](06-transit.md).
+
+## Local verification
+
+With Vite running and the demo data loaded into Vault 2.2.2:
+
+```sh
+cd frontend
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+BASE_URL=http://127.0.0.1:5173 npm run e2e
+```
+
+The real-Vault suite exercised creation, editing, version restore, soft deletion, recovery and destruction, token lifecycle, a viewer's `403`, a Transit round trip, and the Vault-backed password generator:
+
+```text
+Test Files  8 passed (8)
+Tests       66 passed (66)
+3 passed
+```
+
+Run `CAPTURE_SCREENSHOTS=1 npm run e2e` to regenerate the images in [`docs/assets/screenshots/`](../assets/screenshots/): [login](../assets/screenshots/login.png), [list](../assets/screenshots/secret-list.png), [history](../assets/screenshots/version-history.png), [403](../assets/screenshots/403-policy.png), [Transit](../assets/screenshots/transit.png), and [generator](../assets/screenshots/password-generator.png), plus the panel above.
+
+On the Ubuntu amd64 machine used for verification, headless Chromium needed NSS, NSPR, and ALSA. After downloading the browser, we extracted the libraries without sudo and ran the tests:
+
+```sh
+debs="$(mktemp -d)"
+(cd "$debs" && apt-get download libnss3 libnspr4 libasound2t64)
+mkdir -p "$HOME/.local/pw-libs"
+for deb in "$debs"/*.deb; do
+  dpkg -x "$deb" "$HOME/.local/pw-libs"
+done
+LD_LIBRARY_PATH="$HOME/.local/pw-libs/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  npm run e2e
+```
+
+Package names and the library directory may differ on other distributions. To download only the headless browser these tests use, run `npx playwright install --only-shell chromium`.
+
+## Production: use a BFF
+
+The demo proxy keeps requests same-origin; it is **not** an authorization boundary and does not stop scripts from reading the token. In production, use a backend for frontend (BFF) instead of exposing Vault or simply forwarding `/v1/`. The BFF should authenticate the user, authorize individual operations and paths, keep Vault credentials server-side, and return only necessary data. Use TLS, short-lived web sessions (for instance an `HttpOnly`, `Secure`, `SameSite` cookie with CSRF protection), and least-privilege Vault tokens. Avoid logging credentials or payloads. The browser still sees secrets deliberately returned to it; keep backend-only secrets server-side.
+
+## Recap / Next step
+
+You traced a call and saw how the proxy, authentication, and policies differ. Continue to [08 — Adding a new secret type](08-adding-a-new-secret-type.md).
