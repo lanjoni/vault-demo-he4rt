@@ -46,7 +46,7 @@ it("shows a policy-specific banner with a capability command and documentation",
     "$VAULT_TOKEN",
   );
   expect(screen.getByRole("link").getAttribute("href")).toMatch(
-    /04-policies\.md$/,
+    /04-policies\.md#capabilities-e-caminhos$/,
   );
 });
 

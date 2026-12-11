@@ -1,11 +1,11 @@
 .DEFAULT_GOAL := help
-.PHONY: help up init bootstrap seed demo native native-stop dev dev-stop web web-dev down clean status test e2e
+.PHONY: help up init bootstrap seed demo native native-stop dev dev-stop web web-dev down clean status test lint e2e
 
 help: ## Mostra os comandos disponíveis
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-13s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 up: ## Sobe Vault (Raft) e frontend pelo Docker Compose
-	docker compose up -d
+	docker compose up --build -d
 
 init: ## Inicializa uma vez e deslacra o Vault com duas shares
 	infra/scripts/init-unseal.sh
@@ -57,8 +57,12 @@ clean: ## Apaga volumes e estado local da demo; exige CONFIRM=1
 status: ## Mostra o estado do Vault (incluindo seal)
 	@bash -c 'source infra/scripts/common.sh; vault_cli status'
 
-test: ## Roda os testes unitários do frontend
+test: ## Roda testes unitários e valida os links dos guias
 	cd frontend && npm test
 
-e2e: ## Roda os testes ponta a ponta do frontend
+lint: ## Verifica lint e formatação do frontend
+	cd frontend && npm run lint
+
+# O navegador usa o proxy já em execução; BASE_URL troca Vite por Nginx.
+e2e: ## Roda Playwright contra a demo já inicializada e populada
 	cd frontend && npm run e2e

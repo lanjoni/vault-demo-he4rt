@@ -148,7 +148,7 @@ test("viewer recebe o cartão 403 para uma escrita real", async ({ page }) => {
   await expect(banner).toContainText("vault token capabilities");
   await expect(banner.getByRole("link")).toHaveAttribute(
     "href",
-    /\/04-policies\.md$/,
+    /\/04-policies\.md#capabilities-e-caminhos$/,
   );
   await screenshot(page, "403-policy");
   await page.getByRole("button", { name: t.logout }).click();
@@ -183,6 +183,12 @@ test("Alice explora a árvore, a explicação HTTP, o Transit e o gerador", asyn
     .getByText("/v1/secret/data/users/alice/personal/github", { exact: true })
     .click();
   await expect(panel).toContainText("X-Vault-Token: $VAULT_TOKEN");
+  const details = panel.locator("details[open]");
+  const link = details.getByRole("link", { name: t.showDocs });
+  await expect(link).toBeVisible();
+  expect(decodeURIComponent((await link.getAttribute("href")) ?? "")).toMatch(
+    /\/05-kv-v2-segredos-e-versoes\.md#data-metadata-e-histórico$/,
+  );
   expect(
     await panel.evaluate((element) => {
       const token = sessionStorage.getItem("he4rt-vault-token");
