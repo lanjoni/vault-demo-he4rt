@@ -1,0 +1,82 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:docs
+
+  infra:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck -x infra/scripts/*.sh
+      - run: docker compose config --quiet
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Vault CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO https://releases.hashicorp.com/vault/2.2.2/vault_2.2.2_linux_amd64.zip
+          echo '5700edf139113609962fe371af7d2a53de8ecb720d545dc39b43de204515d3c4  vault_2.2.2_linux_amd64.zip' | sha256sum -c -
+          unzip -q vault_2.2.2_linux_amd64.zip vault -d vault-cli
+          echo "$RUNNER_TEMP/vault-cli" >> "$GITHUB_PATH"
+      - name: Start, unseal and seed the demo
+        run: |
+          docker compose up --build -d
+          # O próprio init aguarda o listener; a saúde só fica OK após unseal.
+          make init
+          docker compose up -d --wait --wait-timeout 60
+          make bootstrap seed -j1
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:8080/v1/sys/health
+      - name: Install Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Playwright against Nginx
+        working-directory: frontend
+        env:
+          BASE_URL: http://127.0.0.1:8080
+          PLAYWRIGHT_HTML_OPEN: never
+        run: npm run e2e -- --reporter=line,html
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+      - name: Remove demo containers and volumes
+        if: always()
+        run: docker compose down --volumes
