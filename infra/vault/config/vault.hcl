@@ -1,5 +1,8 @@
 ui = true
 
+# A expansão de um nome de entity não pode introduzir segmentos extras na policy.
+deny_slash_in_templated_paths = true
+
 # Raft é o storage integrado: os dados do Vault sobrevivem ao container.
 storage "raft" {
   path    = "/vault/file"

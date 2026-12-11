@@ -1,5 +1,8 @@
 ui = true
 
+# A expansão de um nome de entity não pode introduzir segmentos extras na policy.
+deny_slash_in_templated_paths = true
+
 # Mesmo Raft persistente do Compose, mas com estado local separado.
 storage "raft" {
   path    = "./.vault-data"

@@ -4,6 +4,7 @@ set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 export VAULT_ADDR=http://127.0.0.1:8200
+export VAULT_DENY_SLASH_IN_TEMPLATED_PATHS=true
 server=(vault server -dev -dev-root-token-id=root -dev-listen-address=127.0.0.1:8200 -dev-no-store-token)
 
 case "${1:-start}" in
@@ -16,7 +17,7 @@ case "${1:-start}" in
       command -v docker >/dev/null 2>&1 || die "Instale vault ou Docker para o modo dev."
       if ! docker container inspect "$dev_container" >/dev/null 2>&1; then
         printf 'Iniciando Vault dev em Docker.\n'
-        docker run --rm -d --name "$dev_container" -e VAULT_ADDR -e SKIP_SETCAP=1 \
+        docker run --rm -d --name "$dev_container" -e VAULT_ADDR -e VAULT_DENY_SLASH_IN_TEMPLATED_PATHS -e SKIP_SETCAP=1 \
           -p 127.0.0.1:8200:8200 hashicorp/vault:2.2.2 server \
           -dev -dev-no-store-token -dev-root-token-id=root -dev-listen-address=0.0.0.0:8200 >/dev/null
       fi

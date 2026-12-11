@@ -38,6 +38,8 @@ he4rt
 
 ## Rotate and rewrap as admin
 
+The admin can read and rotate only `he4rt-demo` and use encrypt, decrypt, and rewrap on that key. It cannot change key settings or access key export or backup APIs.
+
 Alice can call `encrypt` and `decrypt`, but rotating the key with her token returns `403`. Switch to the demo admin. Each rotation creates a key version; new encryptions use the latest version. Rewrap accepts old ciphertext and returns ciphertext encrypted with the current version, **without returning plaintext to the client requesting the rewrap**.
 
 ```bash

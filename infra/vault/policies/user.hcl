@@ -1,12 +1,12 @@
 # O alias no mount userpass liga cada login à entity com o nome do usuário.
 # Vault expande o nome por token, permitindo reutilizar esta mesma policy.
 path "secret/data/users/{{identity.entity.name}}/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
+  capabilities = ["create", "read", "update", "delete"]
 }
 
 # No KV v2, listagem, histórico e custom_metadata moram em metadata, não data.
 path "secret/metadata/users/{{identity.entity.name}}/*" {
-  capabilities = ["read", "list", "delete", "update"]
+  capabilities = ["read", "list", "delete", "update", "patch"]
 }
 
 path "secret/metadata/users/{{identity.entity.name}}" {
@@ -31,7 +31,7 @@ path "secret/destroy/users/{{identity.entity.name}}/*" {
 }
 
 path "secret/data/shared/*" {
-  capabilities = ["read", "list"]
+  capabilities = ["read"]
 }
 
 path "secret/metadata/shared/*" {

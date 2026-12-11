@@ -6,7 +6,7 @@ Subir o Vault 2.2.2, inicializar um storage Raft uma vez e deslacrar o processo 
 
 ## Docker Compose: caminho principal
 
-Na raiz do clone, use Docker com o plugin Compose, Bash, Make e `jq`. Para os exemplos HTTP, use `curl` 7.82+ (com `--json`):
+Na raiz do clone, use Docker com o plugin Compose, Bash, Make, `jq` e `curl`. O `make init` usa `curl` para enviar shares pela entrada padrão, sem colocá-las na linha de comando. Para os exemplos HTTP, use `curl` 7.82+ (com `--json`):
 
 ```bash
 export VAULT_ADDR=http://127.0.0.1:8200

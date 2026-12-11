@@ -53,6 +53,14 @@ use_bootstrap_token() {
   fi
 }
 
+# Combine o RoleID e o SecretID pelo stdin; não coloque credenciais no argv.
+approle_credentials() {
+  {
+    vault_cli read -format=json auth/approle/role/backend-demo/role-id &&
+      vault_cli write -format=json auth/approle/role/backend-demo/secret-id num_uses=1
+  } | jq -es 'map(.data) | add | select(.role_id and .secret_id) | {role_id, secret_id}'
+}
+
 # Não envie sinais a um PID reaproveitado por outro processo.
 is_demo_process() {
   local pid="$1" expected="$2" args

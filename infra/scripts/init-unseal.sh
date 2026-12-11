@@ -3,6 +3,7 @@ set -euo pipefail
 # shellcheck source=infra/scripts/common.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
+command -v curl >/dev/null 2>&1 || die "Instale curl para deslacrar o Vault."
 init_file=.vault/init.json
 printf 'Aguardando o Vault em %s.\n' "$VAULT_ADDR"
 state=$(wait_for_vault)
@@ -37,10 +38,10 @@ if [[ "$(jq -r '.progress' <<<"$state")" != 0 ]]; then
   vault_cli operator unseal -reset >/dev/null
 fi
 for i in 0 1; do
-  share=$(jq -er ".unseal_keys_b64[$i] | select(type == \"string\" and length > 0)" "$init_file")
-  vault_cli operator unseal "$share" >/dev/null
+  jq -ec --argjson i "$i" '.unseal_keys_b64[$i] | select(type == "string" and length > 0) | {key: .}' "$init_file" |
+    curl --fail --silent --show-error --request PUT --header 'Content-Type: application/json' \
+      --data @- "${VAULT_ADDR%/}/v1/sys/unseal" >/dev/null
   printf 'Share %d/2 de unseal enviada.\n' "$((i + 1))"
 done
-unset share
 printf 'Estado após unseal:\n'
 vault_cli status

@@ -1,10 +1,26 @@
-# Admin gerencia os dados e as chaves da demo, mas não é o token root.
+# Admin tem acesso total ao KV da demo, inclusive aos espaços pessoais.
 path "secret/*" {
   capabilities = ["create", "read", "update", "patch", "delete", "list"]
 }
 
-path "transit/*" {
-  capabilities = ["create", "read", "update", "patch", "delete", "list"]
+path "transit/keys/he4rt-demo" {
+  capabilities = ["read"]
+}
+
+path "transit/keys/he4rt-demo/rotate" {
+  capabilities = ["update"]
+}
+
+path "transit/encrypt/he4rt-demo" {
+  capabilities = ["update"]
+}
+
+path "transit/decrypt/he4rt-demo" {
+  capabilities = ["update"]
+}
+
+path "transit/rewrap/he4rt-demo" {
+  capabilities = ["update"]
 }
 
 # Inspeção de configuração sem permitir edição de policies ou mounts.
@@ -14,10 +30,6 @@ path "sys/policies/acl/*" {
 
 path "sys/mounts" {
   capabilities = ["read"]
-}
-
-path "auth/userpass/users/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
 }
 
 path "identity/*" {

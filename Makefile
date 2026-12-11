@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help up init bootstrap seed demo native native-stop dev dev-stop web web-dev down clean status test lint e2e
+.PHONY: help up init bootstrap seed demo native native-stop dev dev-stop web web-dev down clean status test lint e2e policy-test
 
 help: ## Mostra os comandos disponíveis
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-13s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -7,7 +7,7 @@ help: ## Mostra os comandos disponíveis
 up: ## Sobe Vault (Raft) e frontend pelo Docker Compose
 	docker compose up --build -d
 
-init: ## Inicializa uma vez e deslacra o Vault com duas shares
+init: ## Inicializa uma vez e deslacra o Vault com duas shares (requer curl)
 	infra/scripts/init-unseal.sh
 
 bootstrap: ## Configura engines, auth, policies, usuários e Transit
@@ -56,6 +56,9 @@ clean: ## Apaga volumes e estado local da demo; exige CONFIRM=1
 
 status: ## Mostra o estado do Vault (incluindo seal)
 	@bash -c 'source infra/scripts/common.sh; vault_cli status'
+
+policy-test: ## Verifica as policies na API do Vault já populado
+	bash infra/scripts/policy-test.sh
 
 test: ## Roda testes unitários e valida os links dos guias
 	cd frontend && npm test

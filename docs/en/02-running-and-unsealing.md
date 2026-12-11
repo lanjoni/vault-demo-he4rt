@@ -6,7 +6,7 @@ Start Vault 2.2.2, initialize Raft storage once, and unseal Vault using two Sham
 
 ## Docker Compose: main workflow
 
-From the clone's root, use Docker with the Compose plugin, Bash, Make, and `jq`. The HTTP examples use `curl` 7.82+ (with `--json`):
+From the clone's root, use Docker with the Compose plugin, Bash, Make, `jq`, and `curl`. `make init` uses `curl` to send shares through standard input instead of command-line arguments. The HTTP examples use `curl` 7.82+ (with `--json`):
 
 ```bash
 export VAULT_ADDR=http://127.0.0.1:8200

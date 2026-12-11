@@ -9,6 +9,11 @@ seed_secret() {
   local path="$1" type="$2" title="$3" existing payload
   shift 3
   if existing=$(vault_cli read -format=json "secret/metadata/$path" 2>&1); then
+    if ! jq -e --argjson minimum "$#" '.data |
+      .current_version >= $minimum and (.versions | length) >= $minimum and
+      all(.custom_metadata.type, .custom_metadata.title; type == "string" and length > 0)' >/dev/null <<<"$existing"; then
+      die "Fixture incompleta em secret/$path (esperadas pelo menos $# versão/versões e metadados type/title). Nada foi sobrescrito nesta chave. Veja o guia 05 para recuperar."
+    fi
     printf 'Mantendo %s (já existe).\n' "$path"
     return
   elif [[ "$existing" != "No value found at secret/metadata/$path" ]]; then

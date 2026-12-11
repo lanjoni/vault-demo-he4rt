@@ -60,6 +60,7 @@ jobs:
           make init
           docker compose up -d --wait --wait-timeout 60
           make bootstrap seed -j1
+          make policy-test
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:8080/v1/sys/health
       - name: Install Chromium
         working-directory: frontend

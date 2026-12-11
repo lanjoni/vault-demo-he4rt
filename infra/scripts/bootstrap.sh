@@ -10,10 +10,9 @@ use_bootstrap_token
 if [[ "${1:-}" == --approle-credentials && $# == 1 ]]; then
   umask 077
   mkdir -p .vault
-  role_id=$(vault_cli read -field=role_id auth/approle/role/backend-demo/role-id)
-  secret_id=$(vault_cli write -field=secret_id auth/approle/role/backend-demo/secret-id num_uses=1)
   tmp=$(mktemp .vault/approle.XXXXXX)
-  jq -nc --arg role_id "$role_id" --arg secret_id "$secret_id" '{role_id:$role_id,secret_id:$secret_id}' >"$tmp"
+  trap 'rm -f -- "$tmp"' EXIT
+  approle_credentials >"$tmp"
   mv -- "$tmp" .vault/approle.json
   printf 'Credenciais AppRole salvas em .vault/approle.json (0600, um login em até 10 min).\n'
   exit 0
@@ -61,13 +60,17 @@ for user in admin alice bob viewer; do
     viewer) policy='readonly' ;;
     *) policy='user' ;;
   esac
+  [[ "$user" =~ ^[a-z][a-z0-9_-]*$ ]] || die "Nome de entity inválido: $user."
   printf 'Configurando usuário %s, entity e alias.\n' "$user"
   vault_cli write -force "identity/entity/name/$user" >/dev/null
   entity=$(vault_cli read -format=json "identity/entity/name/$user")
   id=$(jq -er '.data.id' <<<"$entity")
-  if ! jq -e --arg name "$user" --arg accessor "$accessor" \
-    'any(.data.aliases[]?; .name == $name and .mount_accessor == $accessor)' >/dev/null <<<"$entity"; then
+  owner=$(vault_cli write -format=json identity/lookup/entity alias_name="$user" alias_mount_accessor="$accessor" |
+    jq -r '.data.id // empty')
+  if [[ -z "$owner" ]]; then
     vault_cli write identity/entity-alias name="$user" canonical_id="$id" mount_accessor="$accessor" >/dev/null
+  elif [[ "$owner" != "$id" ]]; then
+    die "O alias userpass de $user pertence a outra entity; resolva o conflito antes do bootstrap."
   fi
   vault_cli write "auth/userpass/users/$user" password="$user-he4rt" \
     token_policies="$policy" token_ttl=1h token_max_ttl=8h >/dev/null
