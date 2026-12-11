@@ -90,6 +90,7 @@ cd frontend
 npm run lint
 npm run typecheck
 npm test
+npm run test:docs
 npm run build
 npx playwright install chromium
 BASE_URL=http://127.0.0.1:5173 npm run e2e
@@ -98,10 +99,12 @@ BASE_URL=http://127.0.0.1:5173 npm run e2e
 The real-Vault suite exercised creation, editing, version restore, soft deletion, recovery and destruction, token lifecycle, a viewer's `403`, a Transit round trip, and the Vault-backed password generator:
 
 ```text
-Test Files  8 passed (8)
-Tests       66 passed (66)
+Test Files  9 passed (9)
+Tests       74 passed (74)
 3 passed
 ```
+
+The **Ler no guia** links open the corresponding Markdown section on GitHub. `npm run test:docs` checks every path and heading anchor, including accents. The demo NGINX caps request bodies at 1 MiB and uses CSP to restrict assets and connections to the same origin; this does not replace Vault authorization.
 
 Run `CAPTURE_SCREENSHOTS=1 npm run e2e` to regenerate the images in [`docs/assets/screenshots/`](../assets/screenshots/): [login](../assets/screenshots/login.png), [list](../assets/screenshots/secret-list.png), [history](../assets/screenshots/version-history.png), [403](../assets/screenshots/403-policy.png), [Transit](../assets/screenshots/transit.png), and [generator](../assets/screenshots/password-generator.png), plus the panel above.
 
@@ -122,7 +125,7 @@ Package names and the library directory may differ on other distributions. To do
 
 ## Production: use a BFF
 
-The demo proxy keeps requests same-origin; it is **not** an authorization boundary and does not stop scripts from reading the token. In production, use a backend for frontend (BFF) instead of exposing Vault or simply forwarding `/v1/`. The BFF should authenticate the user, authorize individual operations and paths, keep Vault credentials server-side, and return only necessary data. Use TLS, short-lived web sessions (for instance an `HttpOnly`, `Secure`, `SameSite` cookie with CSRF protection), and least-privilege Vault tokens. Avoid logging credentials or payloads. The browser still sees secrets deliberately returned to it; keep backend-only secrets server-side.
+The demo proxy keeps requests same-origin; it is **not** an authorization boundary and does not stop scripts from reading the token. In production, use a backend for frontend (BFF) instead of exposing Vault or simply forwarding `/v1/`. The BFF should authenticate the user, authorize individual operations and paths, keep Vault credentials server-side, and return only necessary data. Use TLS, short-lived web sessions (for instance an `HttpOnly`, `Secure`, `SameSite` cookie with CSRF protection), and least-privilege Vault tokens. Avoid logging credentials or payloads. The browser still sees secrets deliberately returned to it; keep backend-only secrets server-side. See [09 — Going to production](09-going-to-production.md) for the full production checklist.
 
 ## Recap / Next step
 

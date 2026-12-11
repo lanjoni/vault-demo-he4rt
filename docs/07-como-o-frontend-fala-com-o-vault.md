@@ -90,6 +90,7 @@ cd frontend
 npm run lint
 npm run typecheck
 npm test
+npm run test:docs
 npm run build
 npx playwright install chromium
 BASE_URL=http://127.0.0.1:5173 npm run e2e
@@ -98,10 +99,12 @@ BASE_URL=http://127.0.0.1:5173 npm run e2e
 A suíte real exercitou criação, edição, restauração, exclusão, recuperação e destruição de versões, token self, um `403` de `viewer`, o round-trip do Transit e o gerador via Vault:
 
 ```text
-Test Files  8 passed (8)
-Tests       66 passed (66)
+Test Files  9 passed (9)
+Tests       74 passed (74)
 3 passed
 ```
+
+Os links de **Ler no guia** abrem a seção correspondente do Markdown no GitHub. `npm run test:docs` valida todos os caminhos e âncoras, inclusive acentos. O NGINX da demo limita o corpo a 1 MiB e restringe assets e conexões à mesma origem via CSP; isso não substitui a autorização do Vault.
 
 Para refazer as imagens, rode `CAPTURE_SCREENSHOTS=1 npm run e2e`. Elas são gravadas em [`docs/assets/screenshots/`](assets/screenshots/): [login](assets/screenshots/login.png), [lista](assets/screenshots/secret-list.png), [histórico](assets/screenshots/version-history.png), [403](assets/screenshots/403-policy.png), [Transit](assets/screenshots/transit.png) e [gerador](assets/screenshots/password-generator.png), além do painel acima.
 
@@ -122,7 +125,7 @@ Em outras distribuições os nomes dos pacotes ou o diretório podem mudar. Para
 
 ## Produção: use um BFF
 
-O proxy do demo resolve a origem HTTP; **não** é uma fronteira de autorização e não impede que JavaScript acesse o token. Em produção, coloque um *backend for frontend* (BFF) entre navegador e Vault, em vez de publicar o Vault ou só encaminhar `/v1/`. O BFF deve autenticar a pessoa, aplicar autorização por operação/caminho, manter as credenciais Vault no servidor e retornar apenas o necessário. Use TLS, uma sessão web curta (por exemplo cookie `HttpOnly`, `Secure`, `SameSite` com proteção CSRF) e tokens Vault com privilégio mínimo. Não registre tokens nem payloads. O navegador ainda pode ver os segredos entregues a ele; não envie os que só o backend precisa usar.
+O proxy do demo resolve a origem HTTP; **não** é uma fronteira de autorização e não impede que JavaScript acesse o token. Em produção, coloque um *backend for frontend* (BFF) entre navegador e Vault, em vez de publicar o Vault ou só encaminhar `/v1/`. O BFF deve autenticar a pessoa, aplicar autorização por operação/caminho, manter as credenciais Vault no servidor e retornar apenas o necessário. Use TLS, uma sessão web curta (por exemplo cookie `HttpOnly`, `Secure`, `SameSite` com proteção CSRF) e tokens Vault com privilégio mínimo. Não registre tokens nem payloads. O navegador ainda pode ver os segredos entregues a ele; não envie os que só o backend precisa usar. Veja a configuração completa recomendada em [09 — Indo para produção](09-indo-para-producao.md).
 
 ## Recap / Próximo passo
 
