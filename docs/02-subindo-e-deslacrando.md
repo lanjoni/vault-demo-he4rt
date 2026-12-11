@@ -46,14 +46,16 @@ curl -sS "$VAULT_ADDR/v1/sys/seal-status" | jq '{initialized,sealed,t,n,progress
 curl -sS -o /dev/null -w '%{http_code}\n' "$VAULT_ADDR/v1/sys/health"
 ```
 
-| CLI (o script já faz isso) | HTTP equivalente (corpo JSON) |
+| CLI (manual) | HTTP equivalente (corpo JSON) |
 | --- | --- |
 | `vault operator init -key-shares=3 -key-threshold=2` | `PUT /v1/sys/init` com `{"secret_shares":3,"secret_threshold":2}` |
-| `vault operator unseal "$share"` (uma requisição por share) | `PUT /v1/sys/unseal` com `{"key":"<share-base64>"}` |
+| `vault operator unseal` (uma vez por share, com prompt oculto) | `PUT /v1/sys/unseal` com `{"key":"<share-base64>"}` |
+
+Digite a share apenas no prompt oculto, nunca como argumento. No Compose sem a CLI no host, use `docker compose exec vault vault operator unseal` para manter o terminal interativo.
 
 Não repita o init manualmente após o script. A API de saúde retorna 501 quando não inicializado, 503 quando inicializado e lacrado, e 200 quando ativo. Na CLI, `vault status` usa código de saída 2 quando lacrado. O frontend não participa da inicialização nem recebe as shares.
 
-Como referência, este é o fluxo com `curl`. Use-o **no lugar de** `make init` apenas num Vault novo, ainda não inicializado. A resposta do init vai para um arquivo privado, não para o terminal; a conversão preserva os campos que os scripts precisam. Só envie as duas shares se o bloco de inicialização terminar com sucesso.
+Como referência, este é o fluxo com `curl`. Use-o **no lugar de** `make init` apenas num Vault novo, ainda não inicializado. A resposta do init vai para um arquivo privado, não para o terminal; a conversão preserva os campos que os scripts precisam. O mesmo subshell envia as duas shares somente se a inicialização e a conversão tiverem sucesso.
 
 ```bash
 (
@@ -66,11 +68,11 @@ Como referência, este é o fluxo com `curl`. Use-o **no lugar de** `make init` 
     "$VAULT_ADDR/v1/sys/init" > .vault/init-http.json
   jq -e '{unseal_keys_b64:.keys_base64,root_token}' .vault/init-http.json > .vault/init.json
   rm -- .vault/init-http.json
+  for i in 0 1; do
+    jq -ec --argjson i "$i" '{key:.unseal_keys_b64[$i]}' .vault/init.json |
+      curl -fsS -X PUT --json @- "$VAULT_ADDR/v1/sys/unseal" | jq -c '{sealed,progress}'
+  done
 )
-for i in 0 1; do
-  jq -ec --argjson i "$i" '{key:.unseal_keys_b64[$i]}' .vault/init.json |
-    curl -fsS -X PUT --json @- "$VAULT_ADDR/v1/sys/unseal" | jq -c '{sealed,progress}'
-done
 ```
 
 ## Saída esperada
