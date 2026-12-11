@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 export VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
+readonly dev_container=he4rt-vault-dev
 
 die() {
   printf '%s\n' "$*" >&2
@@ -14,8 +15,8 @@ die() {
 vault_cli() {
   if command -v vault >/dev/null 2>&1; then
     vault "$@"
-  elif [[ -n "${VAULT_DEMO_DEV_CONTAINER:-}" ]]; then
-    docker exec -i -e VAULT_ADDR -e VAULT_TOKEN "$VAULT_DEMO_DEV_CONTAINER" vault "$@"
+  elif [[ "$(docker container inspect -f '{{.State.Running}}' "$dev_container" 2>/dev/null)" == true ]]; then
+    docker exec -i -e VAULT_ADDR -e VAULT_TOKEN "$dev_container" vault "$@"
   else
     docker compose exec -T -e VAULT_ADDR -e VAULT_TOKEN vault vault "$@"
   fi
